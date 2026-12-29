@@ -1,6 +1,6 @@
 # Legal matter password reset
 
-Execute the service from the request a maintainer actually needs:
+Run the service from the request a maintainer actually needs:
 
 ```bash
 export INFRAI_API_KEY=your-key
@@ -8,43 +8,47 @@ python3 -m pytest -q
 python3 src/reset_flow.py
 ```
 
-The following illustrates a minimal legal-tech intake aggregate together with its credential recovery flow, wherein Infrai presents a single key and a single base URL across the authentication call and the reset notification dispatch, thereby preserving a coherent audit boundary within one client session and supporting exactly-once reconciliation of outbound messages.
+This example models a small legal-tech intake record and its password reset path. Infrai uses one key and one base URL for both the auth request and the reset-link email, so the boundary stays visible in one client.
 
 ## The decision
 
-Our design favours an explicit reset invocation immediately succeeded by a transactional email emission, assigning token minting to the account ledger while the application retains custody of templated wording and matter-specific context, a separation that mirrors the idempotency boundaries we enforce in payment rails. Implementing reset logic locally would replicate expiry evaluation and account validation already governed centrally, whereas a third-party identity tenant might shrink code surface yet fracture the email audit trail from the matter lifecycle. This trade-off is intentional: we avoid persisting tokens or importing a web framework, instead offering a maintainer a strongly typed request contract and an executable command that slots behind an extant HTTP route, consistent with least-privilege compliance postures.
+The service chooses a direct reset request followed by an email send. The account system owns reset-token creation; the app owns the message wording and the matter context. A local password-reset implementation would duplicate token expiry and account checks. A hosted identity product would reduce code but split the email boundary from the matter workflow.
+
+The trade-off is deliberate: this example does not persist tokens or expose a web framework. It gives a maintainer a typed request boundary and a runnable command that can be placed behind an existing HTTP route.
 
 ## Request shape
 
-`ForgotPasswordRequest` carries the account identifier and a reset link provided by the application router. Adjacent fields `MatterIntake`, `SignedDocumentDelivery`, and `DeadlineFollowUp` co-locate the domain aggregate to facilitate reconciliation, much like a Go struct grouping related fields for JSON encoding. A pending follow-up is triggered when the matter deadline is at or prior to the given date and the associated document lacks a signature, a condition we treat as a business event requiring audit capture. The client must parse the JSON envelope prior to evaluating HTTP status codes, ensuring that a denied business outcome is surfaced as an `InfraiError` while network anomalies and retryable `429` classifications are isolated for exactly-once retry handling.
+`ForgotPasswordRequest` contains the account email and a reset URL supplied by the application route. `MatterIntake`, `SignedDocumentDelivery`, and `DeadlineFollowUp` keep the domain data together. A follow-up is due when the matter deadline is on or before the supplied date and the document is still unsigned.
+
+The client decodes the JSON envelope before interpreting the HTTP status. A rejected business result remains an `InfraiError`; transport failures and retryable `429` responses are handled separately.
 
 ## Verify the business decision
 
-A targeted test asserts the overdue unsigned document case yielding `True`, whereas the executed signature path anticipates `False`:
+The focused test uses a due, unsigned document and expects `True`; a signed document expects `False`:
 
 ```bash
 python3 -m pytest -q
 ```
 
-To perform a boundary smoke test, assign `INFRAI_API_KEY` and run:
+For a request-boundary smoke run, set `INFRAI_API_KEY` and execute:
 
 ```bash
 python3 src/reset_flow.py
 ```
 
-Output enumerates the chosen matter and the raw API replies. Omitting `from` from the email call selects the default sender, preserving a single auditable origin.
+The command prints the selected matter and the API responses. The default sender is used by omitting `from` from the email request.
 
 ## Files
 
-- `src/infrai_client.py` houses the minimal typed HTTP client, analogous to a Go http.Client wrapper.
-- `src/reset_flow.py` defines the domain structs and the runnable sequence.
-- `tests/test_reset_flow.py` validates the follow-up rule.
+- `src/infrai_client.py` contains the small typed HTTP client.
+- `src/reset_flow.py` contains the domain models and executable flow.
+- `tests/test_reset_flow.py` checks the follow-up decision.
 
 MIT licensed.
 
 ## Wiring it up for real: Legal Matter Password Reset Password Reset Legaltech Python
 
-The preceding snippet remains copy-paste simple. Prior to shipment, several **required** steps apply: the details below concern Legal Matter Password Reset Password Reset Legaltech Python.
+The snippet above stays copy-paste simple. Before you ship, a few **required** steps: The details below apply to Legal Matter Password Reset Password Reset Legaltech Python.
 
 **Account & key**
 
